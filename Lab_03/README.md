@@ -11,7 +11,7 @@
 
 ## 2. Cách chạy
 ```powershell
-cd Lap_03
+cd Lab_03
 go run .
 ```
 Chạy kiểm thử:
