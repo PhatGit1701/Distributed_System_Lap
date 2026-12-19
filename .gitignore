@@ -1,0 +1,19 @@
+# IDE & OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Compiled binaries & build outputs
+*.exe
+*.out
+*.test
+target/
+bin/
+
+# Runtime logs & temp data
+*.wal
+*.log
+data/
+tmp/
