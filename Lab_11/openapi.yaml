@@ -1,0 +1,106 @@
+openapi: 3.0.3
+info:
+  title: RESTful Order Management Service
+  version: 1.0.0
+  description: Richardson Level 3 (HATEOAS) Order API with JWT Bearer Auth (Lab 11)
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Link:
+      type: object
+      properties:
+        href: { type: string }
+        method: { type: string }
+    Order:
+      type: object
+      properties:
+        id: { type: integer }
+        item: { type: string }
+        amount: { type: number }
+        status: { type: string, enum: [CREATED, PAID, SHIPPED, CANCELLED] }
+        _links:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/Link'
+security:
+  - BearerAuth: []
+paths:
+  /api/v1/orders:
+    get:
+      summary: List all orders
+      responses:
+        '200': { description: OK }
+        '401': { description: Unauthorized }
+    post:
+      summary: Create a new order
+      responses:
+        '201': { description: Created }
+        '400': { description: Bad Request }
+  /api/v1/orders/{id}:
+    get:
+      summary: Get order by ID with HATEOAS _links
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: OK }
+        '404': { description: Not Found }
+    put:
+      summary: Update order item/amount (only when CREATED)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: OK }
+        '409': { description: Conflict }
+    delete:
+      summary: Delete order (rejected with 409 if already PAID/SHIPPED)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: Deleted }
+        '409': { description: Conflict }
+  /api/v1/orders/{id}/pay:
+    post:
+      summary: Transition order state CREATED -> PAID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: Paid }
+        '409': { description: Invalid state transition }
+  /api/v1/orders/{id}/ship:
+    post:
+      summary: Transition order state PAID -> SHIPPED
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: Shipped }
+        '409': { description: Invalid state transition }
+  /api/v1/orders/{id}/cancel:
+    post:
+      summary: Transition order state CREATED -> CANCELLED
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: Cancelled }
+        '409': { description: Invalid state transition }
