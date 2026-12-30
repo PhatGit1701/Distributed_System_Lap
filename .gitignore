@@ -17,3 +17,6 @@ bin/
 *.log
 data/
 tmp/
+
+# File WAL mẫu là một phần bài nộp của Lab 05
+!Lab_05/output/wal/*.wal

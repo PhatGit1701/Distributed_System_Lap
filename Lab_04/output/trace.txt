@@ -1,0 +1,16 @@
+=== LAB 04: DISTRIBUTED LEADER ELECTION (BULLY ALGORITHM) ===
+[SYSTEM] Spawned P1..P5 over TCP sockets. Initial Leader = P5.
+[SYSTEM] Active Leader P5 terminated.
+[P2] Timeout detected! Leader P5 not responding. Initiating Election...
+[P2] Send ELECTION -> P3, P4, P5
+[P3] Recv ELECTION from P2 -> Reply OK
+[P3] Send ELECTION -> P4, P5
+[P4] Recv ELECTION from P3 -> Reply OK
+[P4] Send ELECTION -> P5
+[P4] Recv ELECTION from P2 -> Reply OK
+[P4] Timeout waiting for P5 -> NEW LEADER!
+[P4] Broadcast COORDINATOR victory to P1, P2, P3
+[P2] Recv COORDINATOR -> Leader = P4
+[P1] Recv COORDINATOR -> Leader = P4
+[P3] Recv COORDINATOR -> Leader = P4
+[SYSTEM] Election converged: P1..P4 now recognize P4 as Leader.
