@@ -1,0 +1,22 @@
+# IDE & OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Compiled binaries & build outputs
+*.exe
+*.out
+*.test
+target/
+bin/
+
+# Runtime logs & temp data
+*.wal
+*.log
+data/
+tmp/
+
+# File WAL mẫu là một phần bài nộp của Lab 05
+!Lab_05/output/wal/*.wal
