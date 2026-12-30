@@ -1,0 +1,32 @@
+=== LAB 08: DISTRIBUTED GOSSIP & GIFFORD QUORUM KV STORE ===
+[SYSTEM] 5 replicas over TCP | N=5 NR=3 NW=3 | gossip every 2s
+
+--- 1. QUORUM WRITE / READ ---
+[CLIENT] Write key='user1' val='Bob' (NW=3)
+[S1] Write ACK Ver 1 | [S2] Write ACK Ver 1 | [S3] Write ACK Ver 1
+[SYSTEM] S1 holds Ver 1
+[SYSTEM] S2 holds Ver 1
+[SYSTEM] S3 holds Ver 1
+[SYSTEM] S4 holds Ver 0
+[SYSTEM] S5 holds Ver 0
+[CLIENT] Read key='user1' (NR=3) from [S5:v0 S4:v0 S3:v1] -> highest version: val='Bob' (Ver 1)
+
+--- 2. PUSH-PULL ANTI-ENTROPY ---
+[GOSSIP] S3 initiates Push-Pull Anti-Entropy with S4
+[S4] Memory State Updated by gossip push -> key='user1' val='Bob' (Ver 1)
+
+--- 3. TOMBSTONE: node cũ (S4 còn 'Bob' Ver 1) không làm sống lại dữ liệu đã xóa ---
+[CLIENT] Delete key='user1' -> Written as Tombstone (NW=3)
+[S1] Write ACK Ver 2 | [S2] Write ACK Ver 2 | [S3] Write ACK Ver 2
+[GOSSIP] S4 initiates Push-Pull Anti-Entropy with S1
+[S4] Memory State Updated by gossip pull -> key='user1' TOMBSTONE (Ver 2)
+[CLIENT] Read key='user1' (NR=3) from [S5:v0 S4:v2 S3:v2] -> NOT FOUND (highest: Ver 2, tombstone=true)
+
+--- 4. GOSSIP ĐỊNH KỲ MỖI 2s, CHỌN PEER NGẪU NHIÊN ---
+[GOSSIP] S5 initiates Push-Pull Anti-Entropy with S2
+[GOSSIP] S4 initiates Push-Pull Anti-Entropy with S5
+[GOSSIP] S2 initiates Push-Pull Anti-Entropy with S1
+[GOSSIP] S1 initiates Push-Pull Anti-Entropy with S5
+[GOSSIP] S3 initiates Push-Pull Anti-Entropy with S2
+[S5] Memory State Updated by gossip push -> key='user1' TOMBSTONE (Ver 2)
+[SYSTEM] All nodes successfully converged via Tombstone gossip after 2s.

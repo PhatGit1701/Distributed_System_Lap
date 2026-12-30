@@ -1,18 +1,30 @@
-# Lab 08 — Distributed Gossip & Gifford Quorum Simulator
+# Lab 08 — Distributed Gossip & Quorum KV Store
 
-## 1. Ý tưởng trình bày (3 ý cốt lõi)
-- **Gifford Quorum (`N = 5`, `N_R = 3`, `N_W = 3`)**:
-  - Thỏa 2 điều kiện: `N_R + N_W > N` (tập đọc luôn giao tập ghi mới nhất) và `2 * N_W > N` (hai lần ghi không xung đột).
-  - Chỉ cần ghi xong ở 3 node (`S1..S3`) là trả thành công ngay, `S4` và `S5` tạm thời cũ (Ver 0).
-- **Push-Pull Anti-Entropy Gossip**: Định kỳ mỗi node chọn ngẫu nhiên 1 peer để trao đổi hai chiều bảng `{key -> value, version, is_tombstone}`, giữ lại bản có `version` lớn hơn -> toàn mạng hội tụ theo `O(log N)` vòng.
-- **Tombstone (Death Certificate)**: Khi xóa khóa, hệ thống không xóa trắng khỏi RAM mà ghi `is_tombstone = true` với `Version` tăng lên (Ver 2), ngăn các node cũ (`Ver 1`) làm "sống lại" dữ liệu đã xóa khi Gossip.
+## 1. Ý tưởng trình bày
+- 5 replica `S1..S5` qua TCP. Bộ nhớ: `key -> {value, version_number, is_tombstone}`.
+- **Gifford Quorum**: `NR`, `NW` chỉnh được khi chạy, sai luật thì bị từ chối. Ghi chỉ thành công khi đếm đủ `NW` ACK thật.
+- **Push-Pull Anti-Entropy**: mỗi 2 giây, mỗi replica chọn ngẫu nhiên một peer, gửi state của mình và nhận lại state đã gộp.
+- **Tombstone**: xóa là ghi Death Certificate với version cao hơn, nên bản cũ còn sót ở node khác không làm dữ liệu sống lại.
 
 ## 2. Cách chạy
 ```powershell
 cd Lab_08
 go run .
+go run . -nr 1 -nw 5          # đổi quorum
+go run . -nr 2 -nw 2          # bị từ chối
+go run . -interval 500ms      # gossip nhanh hơn khi demo
 ```
 Chạy kiểm thử:
 ```powershell
 go test -v ./...
 ```
+
+## 3. Đối chiếu rubric
+| Tiêu chí | Nằm ở đâu |
+| :--- | :--- |
+| Gifford Quorum Voting (35%) | `NewClient()`, `read()`, `write()` |
+| Anti-Entropy Sync Logic (30%) | `PushPull()`, `StartGossip()`, `merge()` |
+| Tombstone Handling (25%) | `Delete()`, `newerThan()`; trace phần 3 và 4 |
+| Documentation (10%) | REPORT.md |
+
+Báo cáo thiết kế: [REPORT.md](./REPORT.md) · Trace mẫu: [output/trace.txt](./output/trace.txt)
