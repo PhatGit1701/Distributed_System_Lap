@@ -8,7 +8,8 @@
 | **Giảng viên** | Lê Hà Thanh |
 | **Mã sinh viên** | N23DCCN113 |
 | **Họ và tên** | Trần Tấn Phát |
-| **Email** | tahpnatnart@gmail.com |
+| **Email trường** | n23dccn113@student.ptithcm.edu.vn |
+| **Email tạo repo** | tahpnatnart@gmail.com |
 
 ## 2. Mô tả bài tập
 - **Thuộc**: Chương 12 (Lecture 12) - Distributed File Systems

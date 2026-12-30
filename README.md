@@ -8,7 +8,8 @@
 | **Giảng viên** | Lê Hà Thanh |
 | **Mã sinh viên** | N23DCCN113 |
 | **Họ và tên** | Trần Tấn Phát |
-| **Email** | tahpnatnart@gmail.com |
+| **Email trường** | n23dccn113@student.ptithcm.edu.vn |
+| **Email tạo repo** | tahpnatnart@gmail.com |
 
 Mô tả bài tập, cách cài đặt, cách chạy và ảnh chụp màn hình của từng chương nằm trong `Lab_XX/README.md`.
 
