@@ -1,0 +1,32 @@
+=== LAB 09: SECURE RPC & KDC AUTHENTICATION PROXY SIMULATOR ===
+
+--- 1. NEEDHAM-SCHROEDER HANDSHAKE ---
+[CLIENT] Requesting Session Key for Server_Bob from KDC (Nonce R_A = 2686155073)...
+[KDC] Ticket for Server_Bob Generated | Session Key K_AB Created.
+[CLIENT] Decrypted Response | Ticket Forwarded to Server_Bob.
+[SERVER] Ticket Decrypted | Nonce Challenge R_B = 134859068 Verified (got R_B - 1).
+[CLIENT] Secure Channel Established with Server_Bob!
+
+--- 2. SECURE RPC (AES-256-CBC + HMAC-SHA256) ---
+[CLIENT] Executing Secure RPC: Write('Balance', 500) | Encrypted Payload + HMAC Sent.
+[WIRE]   cipher=df6ae64599cbb84c2a64c13b7dd66a10... hmac=61b588c664838a04...
+[SERVER] HMAC Verified OK | Decrypted RPC Write('Balance', 500) Execution Successful=true.
+[CLIENT] Reply HMAC Verified OK | ok=true val=500
+[CLIENT] Executing Secure RPC: Read('Balance', 0) | Encrypted Payload + HMAC Sent.
+[WIRE]   cipher=54ea94f400f5569e1ef53a6a938bafbc... hmac=781d50bc4bd7c6d2...
+[SERVER] HMAC Verified OK | Decrypted RPC Read('Balance', 0) Execution Successful=true.
+[CLIENT] Reply HMAC Verified OK | ok=true val=500
+
+--- 3. TẤN CÔNG ---
+[ATTACKER] Replaying captured Write packet...
+[SERVER] REPLAY ATTACK REJECTED! Nonce 2927860989 was already used.
+[ATTACKER] Result: replay detected
+[ATTACKER] Flipping one ciphertext bit...
+[SERVER] REJECTED: HMAC verification failed.
+[ATTACKER] Result: HMAC verification failed
+[ATTACKER] Sending RPC without handshake, as Client_Mallory...
+[SERVER] REJECTED: no authenticated session.
+[ATTACKER] Result: not authenticated
+[ATTACKER] Forging a ticket without K_B...
+[SERVER] REJECTED: invalid ticket.
+[ATTACKER] Result: invalid ticket

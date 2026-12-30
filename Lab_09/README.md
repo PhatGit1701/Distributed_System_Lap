@@ -1,10 +1,10 @@
-# Lab 09 — Secure RPC & KDC Authentication Proxy Simulator
+# Lab 09 — Secure RPC & KDC Authentication Proxy
 
-## 1. Ý tưởng trình bày (4 lớp bảo mật cốt lõi)
-1. **Xác thực Needham-Schroeder qua KDC**: Client không gửi mật khẩu cho Server; KDC sinh khóa phiên `K_AB` và gói vào `Ticket_Bob` (mã hóa bằng khóa chủ của `Server_Bob`), sau đó hai bên xác thực lẫn nhau bằng thử thách `R_B -> R_B - 1`.
-2. **Bảo mật nội dung (Confidentiality)**: Dữ liệu RPC (`Write('Balance', 500)`) được mã hóa bằng **AES-256-CBC** với khóa phiên `K_AB` và IV ngẫu nhiên.
-3. **Toàn vẹn dữ liệu (Integrity)**: Đính kèm chữ ký **HMAC-SHA256** trên `IV:Ciphertext`; mọi sửa đổi trên đường truyền bị từ chối ngay.
-4. **Chống phát lại (Anti-Replay)**: Gắn `Nonce` duy nhất bên trong bản mã RPC; Server lưu tập Nonce đã dùng và chặn ngay gói tin bị kẻ tấn công replay.
+## 1. Ý tưởng trình bày
+- 3 thành phần giao tiếp qua socket: **KDC**, **Client_Alice**, **Server_Bob**.
+- **Needham-Schroeder**: KDC sinh khóa phiên `K_AB`, gói trong ticket chỉ Bob mở được. Bob thử thách bằng `R_B`, Alice trả `R_B - 1`.
+- **Secure RPC**: AES-256-CBC với `K_AB`, IV ngẫu nhiên, kèm HMAC-SHA256 ở **cả request lẫn response**. Kiểm tra HMAC trước, giải mã sau.
+- **Chống replay**: mỗi RPC có nonce ngẫu nhiên nằm trong phần mã hóa, Server từ chối nonce đã gặp.
 
 ## 2. Cách chạy
 ```powershell
@@ -15,3 +15,13 @@ Chạy kiểm thử:
 ```powershell
 go test -v ./...
 ```
+
+## 3. Đối chiếu rubric
+| Tiêu chí | Nằm ở đâu |
+| :--- | :--- |
+| KDC Handshake & Ticket Generation (35%) | `KDC.handle()`, `Client.Connect()`, `AUTH_HELLO`, `AUTH_VERIFY` |
+| AES Encryption & HMAC Channel (30%) | `seal()`, `open()`, `computeMAC()` |
+| Nonce Replay Mitigation (25%) | `session.used`; trace phần 3 |
+| Documentation & Code Structure (10%) | REPORT.md |
+
+Báo cáo thiết kế: [REPORT.md](./REPORT.md) · Trace mẫu: [output/trace.txt](./output/trace.txt)
