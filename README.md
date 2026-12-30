@@ -1,5 +1,17 @@
 # Hệ Thống Phân Tán — Tổng Hợp 12 Bài Lab (Go)
 
+## Thông tin chung
+| | |
+| :--- | :--- |
+| **Trường** | Khoa Công nghệ Thông tin 2, Học viện Công nghệ Bưu chính Viễn thông - Phân viện Thành phố Hồ Chí Minh |
+| **Môn học phần** | INT1405 - Hệ thống Phân tán |
+| **Giảng viên** | Lê Hà Thanh |
+| **Mã sinh viên** | N23DCCN113 |
+| **Họ và tên** | Trần Tấn Phát |
+| **Email** | tahpnatnart@gmail.com |
+
+Mô tả bài tập, cách cài đặt, cách chạy và ảnh chụp màn hình của từng chương nằm trong `Lab_XX/README.md`.
+
 Tất cả các bài lab được viết gọn bằng **Go**. Chỉ Lab 11 dùng thư viện ngoài (Gin, theo yêu cầu đề), các lab còn lại dùng thư viện chuẩn. Mỗi thư mục có `README.md` (cách chạy, đối chiếu rubric), `REPORT.md` (báo cáo thiết kế) và `output/` (trace mẫu, trừ Lab 01 là trang web). *(Slide Lecture 06 không có trang đề lab, Lab 06 làm theo bảng rubric.)*
 
 - Nhánh **`main`**: Tổng hợp đầy đủ tất cả 12 thư mục `Lab_01` → `Lab_12`, kèm file [main.go](./main.go) và `go.work` ở thư mục gốc để chạy tổng hợp toàn bộ các bài lab (`go run .`) hoặc chạy lẻ một bài (`go run . Lab_04`).
