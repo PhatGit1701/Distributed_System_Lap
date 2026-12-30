@@ -8,7 +8,8 @@
 | **Giảng viên** | Lê Hà Thanh |
 | **Mã sinh viên** | N23DCCN113 |
 | **Họ và tên** | Trần Tấn Phát |
-| **Email** | tahpnatnart@gmail.com |
+| **Email trường** | n23dccn113@student.ptithcm.edu.vn |
+| **Email tạo repo** | tahpnatnart@gmail.com |
 
 ## Bài tập
 - **Thuộc**: Chương 8 (Lecture 08) - Consistency Protocols and Quorum Systems
