@@ -7,47 +7,89 @@ import (
 	_ "embed"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
+	"time"
+
+	"github.com/gin-gonic/gin"
 )
 
 //go:embed openapi.yaml
 var openAPISpec []byte
 
-var jwtSecret = []byte("distributed-systems-lab11-secret")
+// Khóa mẫu cho bài lab; đặt biến môi trường JWT_SECRET khi chạy thật
+var jwtSecret = func() []byte {
+	if s := os.Getenv("JWT_SECRET"); s != "" {
+		return []byte(s)
+	}
+	return []byte("distributed-systems-lab11-secret")
+}()
 
-// --- 1. JWT HS256 (KHÔNG DÙNG THƯ VIỆN NGOÀI) ---
+// ============================================================================
+// 1. JWT HS256: header.payload.signature
+// ============================================================================
 
-func signJWT(sub string) string {
-	header := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"HS256","typ":"JWT"}`))
-	payload := base64.RawURLEncoding.EncodeToString([]byte(fmt.Sprintf(`{"sub":"%s","role":"user"}`, sub)))
-	unsigned := header + "." + payload
+type Claims struct {
+	Sub string `json:"sub"`
+	Exp int64  `json:"exp"`
+}
+
+func jwtSignature(unsigned string) string {
 	mac := hmac.New(sha256.New, jwtSecret)
 	mac.Write([]byte(unsigned))
-	sig := base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
-	return unsigned + "." + sig
+	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 }
 
-func verifyJWT(authHeader string) bool {
-	if !strings.HasPrefix(authHeader, "Bearer ") {
-		return false
-	}
-	parts := strings.Split(strings.TrimPrefix(authHeader, "Bearer "), ".")
-	if len(parts) != 3 {
-		return false
-	}
-	mac := hmac.New(sha256.New, jwtSecret)
-	mac.Write([]byte(parts[0] + "." + parts[1]))
-	expected := base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
-	return hmac.Equal([]byte(expected), []byte(parts[2]))
+func signJWT(sub string, ttl time.Duration) string {
+	payload, _ := json.Marshal(Claims{Sub: sub, Exp: time.Now().Add(ttl).Unix()})
+	unsigned := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"HS256","typ":"JWT"}`)) + "." +
+		base64.RawURLEncoding.EncodeToString(payload)
+	return unsigned + "." + jwtSignature(unsigned)
 }
 
-// --- 2. MÔ HÌNH RESOURCE & HATEOAS HYPERMEDIA LINKS ---
+func verifyJWT(authHeader string) (Claims, error) {
+	var c Claims
+	token, ok := strings.CutPrefix(authHeader, "Bearer ")
+	if !ok {
+		return c, errors.New("missing Bearer token")
+	}
+	parts := strings.Split(token, ".")
+	if len(parts) != 3 || !hmac.Equal([]byte(jwtSignature(parts[0]+"."+parts[1])), []byte(parts[2])) {
+		return c, errors.New("invalid token signature")
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil || json.Unmarshal(payload, &c) != nil {
+		return c, errors.New("malformed token")
+	}
+	if time.Now().Unix() >= c.Exp {
+		return c, errors.New("token expired")
+	}
+	return c, nil
+}
+
+// jwtFilter chạy trước mọi handler trong nhóm /api/v1
+func jwtFilter(c *gin.Context) {
+	claims, err := verifyJWT(c.GetHeader("Authorization"))
+	if err != nil {
+		c.Header("WWW-Authenticate", "Bearer")
+		abort(c, http.StatusUnauthorized, err.Error())
+		return
+	}
+	c.Set("sub", claims.Sub)
+	c.Next()
+}
+
+// ============================================================================
+// 2. RESOURCE + STATE MACHINE + HATEOAS
+// ============================================================================
 
 type Link struct {
 	Href   string `json:"href"`
@@ -62,22 +104,51 @@ type Order struct {
 	Links  map[string]Link `json:"_links"`
 }
 
-func attachHATEOAS(o Order) Order {
+type OrderInput struct {
+	Item   string  `json:"item" binding:"required"`
+	Amount float64 `json:"amount" binding:"required,gt=0"`
+}
+
+// transitions là bảng DUY NHẤT định nghĩa chuyển trạng thái: action -> {từ, sang}.
+// Cả handler lẫn _links đều đọc bảng này nên link hiển thị luôn khớp với hành vi thật.
+var transitions = map[string]struct{ From, To string }{
+	"pay":    {"CREATED", "PAID"},
+	"cancel": {"CREATED", "CANCELLED"},
+	"ship":   {"PAID", "SHIPPED"},
+}
+
+func (o Order) editable() bool  { return o.Status == "CREATED" }
+func (o Order) deletable() bool { return o.Status == "CREATED" || o.Status == "CANCELLED" }
+
+func (o Order) withLinks() Order {
 	base := fmt.Sprintf("/api/v1/orders/%d", o.ID)
-	links := map[string]Link{"self": {Href: base, Method: "GET"}}
-	switch o.Status {
-	case "CREATED":
-		links["pay"] = Link{Href: base + "/pay", Method: "POST"}
-		links["cancel"] = Link{Href: base + "/cancel", Method: "POST"}
-		links["delete"] = Link{Href: base, Method: "DELETE"}
-	case "PAID":
-		links["ship"] = Link{Href: base + "/ship", Method: "POST"}
+	o.Links = map[string]Link{"self": {base, "GET"}}
+	for action, t := range transitions {
+		if t.From == o.Status {
+			o.Links[action] = Link{base + "/" + action, "POST"}
+		}
 	}
-	o.Links = links
+	if o.editable() {
+		o.Links["update"] = Link{base, "PUT"}
+	}
+	if o.deletable() {
+		o.Links["delete"] = Link{base, "DELETE"}
+	}
 	return o
 }
 
-// --- 3. RESTFUL ORDER SERVICE ---
+func (o Order) linkNames() string {
+	var names []string
+	for k := range o.withLinks().Links {
+		names = append(names, k)
+	}
+	sort.Strings(names)
+	return strings.Join(names, ",")
+}
+
+// ============================================================================
+// 3. REST SERVICE
+// ============================================================================
 
 type OrderService struct {
 	mu     sync.Mutex
@@ -86,204 +157,214 @@ type OrderService struct {
 }
 
 func NewOrderService() *OrderService {
-	s := &OrderService{nextID: 102, orders: make(map[int]Order)}
-	s.orders[101] = Order{ID: 101, Item: "Distributed Systems Textbook", Amount: 45, Status: "CREATED"}
-	return s
+	return &OrderService{nextID: 102, orders: map[int]Order{
+		101: {ID: 101, Item: "Distributed Systems Textbook", Amount: 45, Status: "CREATED"},
+	}}
 }
 
-func writeJSON(w http.ResponseWriter, code int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(code)
-	_ = json.NewEncoder(w).Encode(v)
+func abort(c *gin.Context, code int, msg string) {
+	c.Set("note", msg)
+	c.AbortWithStatusJSON(code, gin.H{"error": msg})
 }
 
-func (s *OrderService) Handler() http.Handler {
-	mux := http.NewServeMux()
-
-	mux.HandleFunc("/openapi.yaml", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/yaml")
-		_, _ = w.Write(openAPISpec)
-	})
-
-	mux.HandleFunc("/api/v1/orders", func(w http.ResponseWriter, r *http.Request) {
-		if !verifyJWT(r.Header.Get("Authorization")) {
-			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "missing or invalid JWT Bearer token"})
-			return
-		}
-		s.mu.Lock()
-		defer s.mu.Unlock()
-
-		switch r.Method {
-		case http.MethodGet:
-			var list []Order
-			for _, o := range s.orders {
-				list = append(list, attachHATEOAS(o))
-			}
-			writeJSON(w, http.StatusOK, list)
-
-		case http.MethodPost:
-			var in struct {
-				Item   string  `json:"item"`
-				Amount float64 `json:"amount"`
-			}
-			if json.NewDecoder(r.Body).Decode(&in) != nil || strings.TrimSpace(in.Item) == "" || in.Amount <= 0 {
-				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid item or amount"})
-				return
-			}
-			o := Order{ID: s.nextID, Item: in.Item, Amount: in.Amount, Status: "CREATED"}
-			s.orders[o.ID] = o
-			s.nextID++
-			fmt.Printf("[HTTP POST /api/v1/orders] -> 201 Created | Order #%d (%s)\n", o.ID, o.Item)
-			writeJSON(w, http.StatusCreated, attachHATEOAS(o))
-
-		default:
-			w.WriteHeader(http.StatusMethodNotAllowed)
-		}
-	})
-
-	mux.HandleFunc("/api/v1/orders/", func(w http.ResponseWriter, r *http.Request) {
-		if !verifyJWT(r.Header.Get("Authorization")) {
-			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "missing or invalid JWT Bearer token"})
-			return
-		}
-		tail := strings.TrimPrefix(r.URL.Path, "/api/v1/orders/")
-		segs := strings.Split(tail, "/")
-		id, err := strconv.Atoi(segs[0])
-		if err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid order id"})
-			return
-		}
-
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		ord, exists := s.orders[id]
-		if !exists {
-			writeJSON(w, http.StatusNotFound, map[string]string{"error": "order not found"})
-			return
-		}
-
-		// Các action chuyển trạng thái HATEOAS: /pay, /ship, /cancel
-		if len(segs) == 2 && r.Method == http.MethodPost {
-			action := segs[1]
-			switch action {
-			case "pay":
-				if ord.Status != "CREATED" {
-					writeJSON(w, http.StatusConflict, map[string]string{"error": "only CREATED orders can be paid"})
-					return
-				}
-				ord.Status = "PAID"
-			case "ship":
-				if ord.Status != "PAID" {
-					writeJSON(w, http.StatusConflict, map[string]string{"error": "only PAID orders can be shipped"})
-					return
-				}
-				ord.Status = "SHIPPED"
-			case "cancel":
-				if ord.Status != "CREATED" {
-					writeJSON(w, http.StatusConflict, map[string]string{"error": "cannot cancel non-CREATED order"})
-					return
-				}
-				ord.Status = "CANCELLED"
-			default:
-				writeJSON(w, http.StatusNotFound, map[string]string{"error": "unknown action"})
-				return
-			}
-			s.orders[id] = ord
-			fmt.Printf("[HTTP POST %s] -> 200 OK | JWT Validated | State Updated to %s.\n", r.URL.Path, ord.Status)
-			writeJSON(w, http.StatusOK, attachHATEOAS(ord))
-			return
-		}
-
-		// CRUD trực tiếp trên /api/v1/orders/{id}
-		switch r.Method {
-		case http.MethodGet:
-			withLinks := attachHATEOAS(ord)
-			fmt.Printf("[HTTP GET %s] -> 200 OK | Payload + HATEOAS _links=%v\n", r.URL.Path, keysOf(withLinks.Links))
-			writeJSON(w, http.StatusOK, withLinks)
-
-		case http.MethodPut:
-			if ord.Status != "CREATED" {
-				writeJSON(w, http.StatusConflict, map[string]string{"error": "cannot modify order after payment"})
-				return
-			}
-			var in struct {
-				Item   string  `json:"item"`
-				Amount float64 `json:"amount"`
-			}
-			if json.NewDecoder(r.Body).Decode(&in) != nil || in.Item == "" || in.Amount <= 0 {
-				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid update body"})
-				return
-			}
-			ord.Item, ord.Amount = in.Item, in.Amount
-			s.orders[id] = ord
-			writeJSON(w, http.StatusOK, attachHATEOAS(ord))
-
-		case http.MethodDelete:
-			if ord.Status == "PAID" || ord.Status == "SHIPPED" {
-				fmt.Printf("[HTTP DELETE %s] -> 409 Conflict | Cannot delete %s order.\n", r.URL.Path, ord.Status)
-				writeJSON(w, http.StatusConflict, map[string]string{"error": "cannot delete paid or shipped order"})
-				return
-			}
-			delete(s.orders, id)
-			writeJSON(w, http.StatusOK, map[string]string{"deleted": strconv.Itoa(id)})
-		}
-	})
-
-	return mux
+func respond(c *gin.Context, code int, note string, body any) {
+	c.Set("note", note)
+	c.JSON(code, body)
 }
 
-func keysOf(m map[string]Link) []string {
-	var out []string
-	for k := range m {
-		out = append(out, k)
+// traceLog in trace dạng: [HTTP GET /api/v1/orders/102] -> 200 OK | ...
+func traceLog(c *gin.Context) {
+	c.Next()
+	code := c.Writer.Status()
+	fmt.Printf("[HTTP %s %s] -> %d %s | %s\n", c.Request.Method, c.Request.URL.Path, code, http.StatusText(code), c.GetString("note"))
+}
+
+func (s *OrderService) Router() *gin.Engine {
+	gin.SetMode(gin.ReleaseMode)
+	r := gin.New()
+	r.HandleMethodNotAllowed = true
+	r.Use(traceLog, gin.Recovery())
+	r.NoRoute(func(c *gin.Context) { abort(c, http.StatusNotFound, "no such resource") })
+	r.NoMethod(func(c *gin.Context) { abort(c, http.StatusMethodNotAllowed, "method not allowed") })
+
+	r.GET("/openapi.yaml", func(c *gin.Context) { c.Data(http.StatusOK, "application/yaml", openAPISpec) })
+
+	orders := r.Group("/api/v1/orders", jwtFilter)
+	orders.GET("", s.list)
+	orders.POST("", s.create)
+	orders.GET("/:id", s.withOrder(s.get))
+	orders.PUT("/:id", s.withOrder(s.update))
+	orders.DELETE("/:id", s.withOrder(s.remove))
+	for action := range transitions {
+		orders.POST("/:id/"+action, s.withOrder(s.transition(action)))
 	}
-	return out
+	return r
 }
 
-func doReq(client *http.Client, method, url, token, body string) (int, []byte) {
-	req, _ := http.NewRequest(method, url, bytes.NewBufferString(body))
+// withOrder lo phần chung của mọi route /:id: 400 nếu id sai dạng, 404 nếu không có, và giữ khóa.
+func (s *OrderService) withOrder(h func(*gin.Context, Order)) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		id, err := strconv.Atoi(c.Param("id"))
+		if err != nil {
+			abort(c, http.StatusBadRequest, "invalid order id")
+			return
+		}
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		o, ok := s.orders[id]
+		if !ok {
+			abort(c, http.StatusNotFound, "order not found")
+			return
+		}
+		h(c, o)
+	}
+}
+
+func readInput(c *gin.Context) (OrderInput, bool) {
+	var in OrderInput
+	if err := c.ShouldBindJSON(&in); err != nil || strings.TrimSpace(in.Item) == "" {
+		abort(c, http.StatusBadRequest, "item is required and amount must be > 0")
+		return in, false
+	}
+	return in, true
+}
+
+func (s *OrderService) list(c *gin.Context) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := []Order{}
+	for _, o := range s.orders {
+		out = append(out, o.withLinks())
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	respond(c, http.StatusOK, fmt.Sprintf("%d orders", len(out)), out)
+}
+
+func (s *OrderService) create(c *gin.Context) {
+	in, ok := readInput(c)
+	if !ok {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	o := Order{ID: s.nextID, Item: in.Item, Amount: in.Amount, Status: "CREATED"}
+	s.nextID++
+	s.orders[o.ID] = o
+	c.Header("Location", fmt.Sprintf("/api/v1/orders/%d", o.ID))
+	respond(c, http.StatusCreated, fmt.Sprintf("Order #%d created by %s", o.ID, c.GetString("sub")), o.withLinks())
+}
+
+func (s *OrderService) get(c *gin.Context, o Order) {
+	respond(c, http.StatusOK, "Payload + HATEOAS _links returned ("+o.linkNames()+")", o.withLinks())
+}
+
+func (s *OrderService) update(c *gin.Context, o Order) {
+	in, ok := readInput(c)
+	if !ok {
+		return
+	}
+	if !o.editable() {
+		abort(c, http.StatusConflict, "Cannot modify "+strings.ToLower(o.Status)+" order")
+		return
+	}
+	o.Item, o.Amount = in.Item, in.Amount
+	s.orders[o.ID] = o
+	respond(c, http.StatusOK, "Order updated", o.withLinks())
+}
+
+func (s *OrderService) remove(c *gin.Context, o Order) {
+	if !o.deletable() {
+		abort(c, http.StatusConflict, "Cannot delete "+strings.ToLower(o.Status)+" order")
+		return
+	}
+	delete(s.orders, o.ID)
+	respond(c, http.StatusOK, "Order deleted", gin.H{"deleted": o.ID})
+}
+
+func (s *OrderService) transition(action string) func(*gin.Context, Order) {
+	return func(c *gin.Context, o Order) {
+		t := transitions[action]
+		if o.Status != t.From {
+			abort(c, http.StatusConflict, fmt.Sprintf("Cannot %s a %s order", action, strings.ToLower(o.Status)))
+			return
+		}
+		o.Status = t.To
+		s.orders[o.ID] = o
+		respond(c, http.StatusOK, "JWT Validated | State Updated to "+o.Status, o.withLinks())
+	}
+}
+
+// ============================================================================
+// 4. DEMO CLIENT + SERVER MODE
+// ============================================================================
+
+func request(base, method, path, token, body string) (int, []byte) {
+	req, err := http.NewRequest(method, base+path, bytes.NewBufferString(body))
+	if err != nil {
+		panic(err)
+	}
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := client.Do(req)
+	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		panic(err)
 	}
 	defer resp.Body.Close()
-	b, _ := io.ReadAll(resp.Body)
+	b, err := io.ReadAll(resp.Body)
+	if err != nil {
+		panic(err)
+	}
 	return resp.StatusCode, b
 }
 
-func runRESTDemo() (codeUnauth, codeCreate, codeGet, codePay, codeDelConflict int) {
-	svc := NewOrderService()
-	srv := httptest.NewServer(svc.Handler())
+func runDemo() {
+	srv := httptest.NewServer(NewOrderService().Router())
 	defer srv.Close()
-	cl := srv.Client()
-	jwt := signJWT("alice")
+	jwt := signJWT("alice", time.Hour)
+	do := func(method, path, token, body string, show bool) {
+		if _, b := request(srv.URL, method, path, token, body); show {
+			fmt.Printf("    %s\n", b)
+		}
+	}
+	const o = "/api/v1/orders"
 
-	// 1. Gọi không có JWT -> 401 Unauthorized
-	codeUnauth, _ = doReq(cl, "GET", srv.URL+"/api/v1/orders/101", "", "")
-	fmt.Printf("[HTTP GET /api/v1/orders/101 (No Token)] -> %d Unauthorized\n", codeUnauth)
+	fmt.Println("\n--- 1. JWT FILTER ---")
+	do("GET", o+"/101", "", "", false)
+	do("GET", o+"/101", jwt+"x", "", false)
+	do("GET", o+"/101", signJWT("alice", -time.Minute), "", false)
 
-	// 2. Tạo Order #102 -> 201 Created
-	codeCreate, _ = doReq(cl, "POST", srv.URL+"/api/v1/orders", jwt, `{"item":"Cloud Server Instance","amount":199}`)
+	fmt.Println("\n--- 2. CRUD + STATUS CODES ---")
+	do("POST", o, jwt, `{"item":"Cloud Server Instance","amount":199}`, true)
+	do("POST", o, jwt, `{"item":"","amount":-1}`, false)
+	do("PUT", o+"/102", jwt, `{"item":"Cloud Server Instance (8 vCPU)","amount":249}`, false)
+	do("GET", o+"/999", jwt, "", false)
+	do("PATCH", o+"/102", jwt, "", false)
 
-	// 3. Đọc Order #102 -> 200 OK kèm HATEOAS _links (self, pay, cancel, delete)
-	codeGet, body := doReq(cl, "GET", srv.URL+"/api/v1/orders/102", jwt, "")
-	fmt.Printf("  Payload: %s", string(body))
+	fmt.Println("\n--- 3. HATEOAS STATE TRANSITIONS ---")
+	do("GET", o+"/102", jwt, "", true)
+	do("POST", o+"/102/ship", jwt, "", false)
+	do("POST", o+"/102/pay", jwt, "", true)
+	do("DELETE", o+"/102", jwt, "", false)
+	do("POST", o+"/102/ship", jwt, "", true)
+	do("POST", o+"/101/cancel", jwt, "", false)
+	do("DELETE", o+"/101", jwt, "", false)
 
-	// 4. Thanh toán Order #102 -> 200 OK (State = PAID, _links đổi sang ship)
-	codePay, bodyPaid := doReq(cl, "POST", srv.URL+"/api/v1/orders/102/pay", jwt, "")
-	fmt.Printf("  Payload after Pay: %s", string(bodyPaid))
-
-	// 5. Thử xóa Order đã PAID -> 409 Conflict
-	codeDelConflict, _ = doReq(cl, "DELETE", srv.URL+"/api/v1/orders/102", jwt, "")
-	return
+	fmt.Println("\n--- 4. OPENAPI ---")
+	do("GET", "/openapi.yaml", "", "", false)
 }
 
 func main() {
-	fmt.Println("=== LAB 11: RESTFUL ORDER SERVICE (JWT + HATEOAS + OPENAPI 3.0) ===")
-	runRESTDemo()
-	fmt.Printf("[OPENAPI] Loaded openapi.yaml contract (%d bytes)\n", len(openAPISpec))
+	fmt.Println("=== LAB 11: RESTFUL ORDER SERVICE (GIN + JWT + HATEOAS + OPENAPI 3.0) ===")
+	if len(os.Args) > 1 && os.Args[1] == "serve" {
+		const addr = "127.0.0.1:8081"
+		fmt.Printf("Listening on http://%s | spec: http://%s/openapi.yaml\n", addr, addr)
+		fmt.Printf("Token dùng thử (1 giờ):\n%s\n", signJWT("alice", time.Hour))
+		if err := NewOrderService().Router().Run(addr); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
+	runDemo()
 }
