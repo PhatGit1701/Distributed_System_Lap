@@ -1,0 +1,39 @@
+=== LAB 02: MINI-DHT REGISTRY + RPC STUB + MESSAGING CLIENT ===
+
+[RING TOPOLOGY]
+  Node-G(110)  TCP=127.0.0.1:44815 | successors=[Node-A(116) Node-F(134)]
+  Node-A(116)  TCP=127.0.0.1:41469 | successors=[Node-F(134) Node-E(135)]
+  Node-F(134)  TCP=127.0.0.1:43709 | successors=[Node-E(135) Node-D(160)]
+  Node-E(135)  TCP=127.0.0.1:41483 | successors=[Node-D(160) Node-C(170)]
+  Node-D(160)  TCP=127.0.0.1:43053 | successors=[Node-C(170) Node-H(232)]
+  Node-C(170)  TCP=127.0.0.1:35727 | successors=[Node-H(232) Node-B(234)]
+  Node-H(232)  TCP=127.0.0.1:40823 | successors=[Node-B(234) Node-G(110)]
+  Node-B(234)  TCP=127.0.0.1:44013 | successors=[Node-G(110) Node-A(116)]
+
+[1] REGISTER 'chat-bob' (keyID=163) -> 127.0.0.1:41763
+  Node chủ = Node-C(170) | các bản sao = [Node-C(170) Node-H(232) Node-B(234)]
+
+[2] ITERATIVE LOOKUP từ Node-G(110) (client tự hỏi từng node)
+    client -> Node-G(110)  trả lời: hãy hỏi tiếp Node-D(160)
+    client -> Node-D(160)  trả lời: successor là Node-C(170)
+  Đường đi: [Node-G(110) Node-D(160) Node-C(170)]
+
+[3] RECURSIVE LOOKUP từ Node-G(110) (node tự chuyển tiếp) + trace RPC Get
+    [CLIENT STUB] marshal   Get"chat-bob" -> gửi tới 127.0.0.1:35727
+    [SERVER STUB] Node-C unmarshal Get"chat-bob" -> gọi thủ tục cục bộ
+    [CLIENT STUB] unmarshal kết quả {"key":"chat-bob","value":"127.0.0.1:41763","version":1}
+  Đường đi: [Node-G(110) Node-D(160) Node-C(170)] | endpoint = 127.0.0.1:41763
+
+[4] GỬI MESSAGE THEO TÊN (trace RPC end-to-end)
+    [CLIENT STUB] marshal   Deliver"Xin chao Bob" -> gửi tới 127.0.0.1:41763
+    [SERVER STUB] chat-bob unmarshal Deliver"Xin chao Bob" -> gọi thủ tục cục bộ
+    [CLIENT STUB] unmarshal kết quả "chat-bob đã nhận: Xin chao Bob"
+  ACK: chat-bob đã nhận: Xin chao Bob
+
+[5] BOB ĐỔI ĐỊA CHỈ IP -> đăng ký lại, client vẫn dùng tên cũ
+  Địa chỉ cũ 127.0.0.1:41763 -> địa chỉ mới 127.0.0.2:46525
+  ACK: chat-bob đã nhận: Ban van o do chu?
+
+[6] CHỊU LỖI: node chủ Node-C(170) sập
+  Đường đi mới: [Node-G(110) Node-D(160) Node-H(232)] | Node-H(232) trả bản sao: 127.0.0.2:46525
+  ACK: chat-bob đã nhận: DHT van song
