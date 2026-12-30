@@ -1,0 +1,49 @@
+=== LAB 05: TWO-PHASE COMMIT (2PC) SIMULATOR WITH WAL RECOVERY ===
+
+[COORD] Tx 101 Started -> Log START_2PC
+[COORD] Multicast VOTE_REQUEST
+[P1] Log VOTE_COMMIT -> Reply VOTE_COMMIT
+[P2] Log VOTE_COMMIT -> Reply VOTE_COMMIT
+[P3] Lock Conflict! -> Log VOTE_ABORT -> Reply VOTE_ABORT
+[COORD] Recv VOTE_ABORT -> Log GLOBAL_ABORT
+[COORD] Multicast GLOBAL_ABORT
+[P1] Recv GLOBAL_ABORT -> Rollback -> Reply ACK
+[P2] Recv GLOBAL_ABORT -> Rollback -> Reply ACK
+[P3] Recv GLOBAL_ABORT -> Rollback -> Reply ACK
+[COORD] ACK received: 3/3
+[SYSTEM] Tx 101 Aborted Cleanly.
+
+[COORD] Tx 102 Started -> Log START_2PC
+[COORD] Multicast VOTE_REQUEST
+[P1] Log VOTE_COMMIT -> Reply VOTE_COMMIT
+[P2] Log VOTE_COMMIT -> Reply VOTE_COMMIT
+[P3] Log VOTE_COMMIT -> Reply VOTE_COMMIT
+[COORD] All votes are VOTE_COMMIT -> Log GLOBAL_COMMIT
+[COORD] Multicast GLOBAL_COMMIT
+[P1] Recv GLOBAL_COMMIT -> Commit -> Reply ACK
+[P2] Recv GLOBAL_COMMIT -> Commit -> Reply ACK
+[P3] Recv GLOBAL_COMMIT -> Commit -> Reply ACK
+[COORD] ACK received: 3/3
+[SYSTEM] Tx 102 Committed Cleanly.
+
+[COORD] Tx 103 Started -> Log START_2PC
+[COORD] Multicast VOTE_REQUEST
+[P1] Log VOTE_COMMIT -> Reply VOTE_COMMIT
+[P2] Log VOTE_COMMIT -> Reply VOTE_COMMIT
+[P2] *** CRASHED after voting YES for Tx 103 ***
+[P3] Log VOTE_COMMIT -> Reply VOTE_COMMIT
+[COORD] All votes are VOTE_COMMIT -> Log GLOBAL_COMMIT
+[COORD] Multicast GLOBAL_COMMIT
+[P1] Recv GLOBAL_COMMIT -> Commit -> Reply ACK
+[P3] Recv GLOBAL_COMMIT -> Commit -> Reply ACK
+[COORD] ACK received: 2/3
+[SYSTEM] P2 missed the decision. Restarting P2 from its WAL file...
+[P2] REBOOT: WAL ends with VOTE_COMMIT 103 (READY/uncertain) -> Send DECISION_REQ
+[P2] Recv GLOBAL_COMMIT -> Commit -> Tx 103 recovered
+[SYSTEM] Tx 103 on P2 after recovery = COMMITTED
+
+[WAL FILES] output/wal
+  coordinator.wal START_2PC 101 | GLOBAL_ABORT 101 | START_2PC 102 | GLOBAL_COMMIT 102 | START_2PC 103 | GLOBAL_COMMIT 103
+  P1.wal          VOTE_COMMIT 101 | GLOBAL_ABORT 101 | VOTE_COMMIT 102 | GLOBAL_COMMIT 102 | VOTE_COMMIT 103 | GLOBAL_COMMIT 103
+  P2.wal          VOTE_COMMIT 101 | GLOBAL_ABORT 101 | VOTE_COMMIT 102 | GLOBAL_COMMIT 102 | VOTE_COMMIT 103 | GLOBAL_COMMIT 103
+  P3.wal          VOTE_ABORT 101 | VOTE_COMMIT 102 | GLOBAL_COMMIT 102 | VOTE_COMMIT 103 | GLOBAL_COMMIT 103
