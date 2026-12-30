@@ -69,11 +69,15 @@ func newMux() *http.ServeMux {
 
 	// 3. API đăng ký có giả lập độ trễ mạng WAN
 	mux.HandleFunc("/api/register", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
 		delay := simulatedLatencyMs.Load()
 		time.Sleep(time.Duration(delay) * time.Millisecond)
 
 		var req RegisterRequest
-		_ = json.NewDecoder(r.Body).Decode(&req)
+		_ = json.NewDecoder(r.Body).Decode(&req) // JSON hỏng -> các trường rỗng -> validate() trả 400
 
 		w.Header().Set("Content-Type", "application/json")
 		if errMsg := validate(req); errMsg != "" {

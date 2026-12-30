@@ -1,0 +1,29 @@
+=== LAB 11: RESTFUL ORDER SERVICE (GIN + JWT + HATEOAS + OPENAPI 3.0) ===
+
+--- 1. JWT FILTER ---
+[HTTP GET /api/v1/orders/101] -> 401 Unauthorized | missing Bearer token
+[HTTP GET /api/v1/orders/101] -> 401 Unauthorized | invalid token signature
+[HTTP GET /api/v1/orders/101] -> 401 Unauthorized | token expired
+
+--- 2. CRUD + STATUS CODES ---
+[HTTP POST /api/v1/orders] -> 201 Created | Order #102 created by alice
+    {"id":102,"item":"Cloud Server Instance","amount":199,"status":"CREATED","_links":{"cancel":{"href":"/api/v1/orders/102/cancel","method":"POST"},"delete":{"href":"/api/v1/orders/102","method":"DELETE"},"pay":{"href":"/api/v1/orders/102/pay","method":"POST"},"self":{"href":"/api/v1/orders/102","method":"GET"},"update":{"href":"/api/v1/orders/102","method":"PUT"}}}
+[HTTP POST /api/v1/orders] -> 400 Bad Request | item is required and amount must be > 0
+[HTTP PUT /api/v1/orders/102] -> 200 OK | Order updated
+[HTTP GET /api/v1/orders/999] -> 404 Not Found | order not found
+[HTTP PATCH /api/v1/orders/102] -> 405 Method Not Allowed | method not allowed
+
+--- 3. HATEOAS STATE TRANSITIONS ---
+[HTTP GET /api/v1/orders/102] -> 200 OK | Payload + HATEOAS _links returned (cancel,delete,pay,self,update)
+    {"id":102,"item":"Cloud Server Instance (8 vCPU)","amount":249,"status":"CREATED","_links":{"cancel":{"href":"/api/v1/orders/102/cancel","method":"POST"},"delete":{"href":"/api/v1/orders/102","method":"DELETE"},"pay":{"href":"/api/v1/orders/102/pay","method":"POST"},"self":{"href":"/api/v1/orders/102","method":"GET"},"update":{"href":"/api/v1/orders/102","method":"PUT"}}}
+[HTTP POST /api/v1/orders/102/ship] -> 409 Conflict | Cannot ship a created order
+[HTTP POST /api/v1/orders/102/pay] -> 200 OK | JWT Validated | State Updated to PAID
+    {"id":102,"item":"Cloud Server Instance (8 vCPU)","amount":249,"status":"PAID","_links":{"self":{"href":"/api/v1/orders/102","method":"GET"},"ship":{"href":"/api/v1/orders/102/ship","method":"POST"}}}
+[HTTP DELETE /api/v1/orders/102] -> 409 Conflict | Cannot delete paid order
+[HTTP POST /api/v1/orders/102/ship] -> 200 OK | JWT Validated | State Updated to SHIPPED
+    {"id":102,"item":"Cloud Server Instance (8 vCPU)","amount":249,"status":"SHIPPED","_links":{"self":{"href":"/api/v1/orders/102","method":"GET"}}}
+[HTTP POST /api/v1/orders/101/cancel] -> 200 OK | JWT Validated | State Updated to CANCELLED
+[HTTP DELETE /api/v1/orders/101] -> 200 OK | Order deleted
+
+--- 4. OPENAPI ---
+[HTTP GET /openapi.yaml] -> 200 OK | 

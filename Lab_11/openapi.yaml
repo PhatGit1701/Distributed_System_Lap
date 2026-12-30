@@ -1,106 +1,205 @@
 openapi: 3.0.3
 info:
   title: RESTful Order Management Service
-  version: 1.0.0
-  description: Richardson Level 3 (HATEOAS) Order API with JWT Bearer Auth (Lab 11)
+  version: 1.1.0
+  description: Order API with JWT Bearer auth and HATEOAS links (Lab 11, Richardson Level 3)
+servers:
+  - url: http://127.0.0.1:8081
+security:
+  - BearerAuth: []
+paths:
+  /openapi.yaml:
+    get:
+      summary: Export this specification
+      operationId: getSpec
+      security: []
+      responses:
+        '200':
+          description: OpenAPI document
+          content:
+            application/yaml:
+              schema: { type: string }
+  /api/v1/orders:
+    get:
+      summary: List all orders
+      operationId: listOrders
+      responses:
+        '200':
+          description: All orders, sorted by id
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Order' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      summary: Create an order
+      operationId: createOrder
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OrderInput' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/orders/{id}:
+    parameters:
+      - $ref: '#/components/parameters/OrderId'
+    get:
+      summary: Get an order with its _links
+      operationId: getOrder
+      responses:
+        '200':
+          description: The order
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      summary: Replace item and amount (only while CREATED)
+      operationId: updateOrder
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OrderInput' }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      summary: Delete an order (409 once PAID or SHIPPED)
+      operationId: deleteOrder
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema: { type: object, required: [deleted], properties: { deleted: { type: integer } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/v1/orders/{id}/pay:
+    parameters:
+      - $ref: '#/components/parameters/OrderId'
+    post:
+      summary: Transition CREATED to PAID
+      operationId: payOrder
+      responses:
+        '200':
+          description: New state
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/v1/orders/{id}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/OrderId'
+    post:
+      summary: Transition CREATED to CANCELLED
+      operationId: cancelOrder
+      responses:
+        '200':
+          description: New state
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/v1/orders/{id}/ship:
+    parameters:
+      - $ref: '#/components/parameters/OrderId'
+    post:
+      summary: Transition PAID to SHIPPED
+      operationId: shipOrder
+      responses:
+        '200':
+          description: New state
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Order' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
 components:
   securitySchemes:
     BearerAuth:
       type: http
       scheme: bearer
       bearerFormat: JWT
+  parameters:
+    OrderId:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer }
   schemas:
     Link:
       type: object
+      required: [href, method]
       properties:
-        href: { type: string }
-        method: { type: string }
+        href: { type: string, example: /api/v1/orders/102/pay }
+        method: { type: string, enum: [GET, POST, PUT, DELETE] }
     Order:
       type: object
+      required: [id, item, amount, status, _links]
       properties:
-        id: { type: integer }
-        item: { type: string }
-        amount: { type: number }
+        id: { type: integer, example: 102 }
+        item: { type: string, example: Cloud Server Instance }
+        amount: { type: number, example: 199 }
         status: { type: string, enum: [CREATED, PAID, SHIPPED, CANCELLED] }
         _links:
           type: object
-          additionalProperties:
-            $ref: '#/components/schemas/Link'
-security:
-  - BearerAuth: []
-paths:
-  /api/v1/orders:
-    get:
-      summary: List all orders
-      responses:
-        '200': { description: OK }
-        '401': { description: Unauthorized }
-    post:
-      summary: Create a new order
-      responses:
-        '201': { description: Created }
-        '400': { description: Bad Request }
-  /api/v1/orders/{id}:
-    get:
-      summary: Get order by ID with HATEOAS _links
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: integer }
-      responses:
-        '200': { description: OK }
-        '404': { description: Not Found }
-    put:
-      summary: Update order item/amount (only when CREATED)
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: integer }
-      responses:
-        '200': { description: OK }
-        '409': { description: Conflict }
-    delete:
-      summary: Delete order (rejected with 409 if already PAID/SHIPPED)
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: integer }
-      responses:
-        '200': { description: Deleted }
-        '409': { description: Conflict }
-  /api/v1/orders/{id}/pay:
-    post:
-      summary: Transition order state CREATED -> PAID
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: integer }
-      responses:
-        '200': { description: Paid }
-        '409': { description: Invalid state transition }
-  /api/v1/orders/{id}/ship:
-    post:
-      summary: Transition order state PAID -> SHIPPED
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: integer }
-      responses:
-        '200': { description: Shipped }
-        '409': { description: Invalid state transition }
-  /api/v1/orders/{id}/cancel:
-    post:
-      summary: Transition order state CREATED -> CANCELLED
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: integer }
-      responses:
-        '200': { description: Cancelled }
-        '409': { description: Invalid state transition }
+          description: Only the actions that are valid in the current status
+          additionalProperties: { $ref: '#/components/schemas/Link' }
+    OrderInput:
+      type: object
+      required: [item, amount]
+      properties:
+        item: { type: string, minLength: 1 }
+        amount: { type: number, minimum: 0, exclusiveMinimum: true }
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+  responses:
+    BadRequest:
+      description: Invalid id or request body
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthorized:
+      description: Missing, invalid or expired JWT
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: Order does not exist
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Conflict:
+      description: Not allowed in the current status
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }

@@ -1,12 +1,11 @@
-# Lab 10 — Secure Group Multicast (LKH) & ABAC Policy Simulator
+# Lab 10 — Secure Group Multicast (LKH) & ABAC
 
-## 1. Ý tưởng trình bày (3 ý cốt lõi)
-- **Cây khóa nhị phân LKH (`N = 8` thành viên, chiều cao `h = 3`)**:
-  - Nếu dùng nhóm phẳng thông thường, mỗi lần 1 người rời nhóm phải gửi riêng `N - 1` bản mã đổi khóa (`O(N)`).
-  - Với cây LKH, mỗi thành viên chỉ giữ khóa lá + các khóa KEK trên đường lên gốc `K_0` (`h + 1` khóa). Khi **Join** hoặc **Leave**, Key Server chỉ cần cập nhật dọc nhánh đó với tối đa `2 * log2(N)` khối mã hóa (`O(log N)`).
-- **Forward & Backward Secrecy + AES-256-GCM**:
-  - Thành viên mới vào không đọc được tin cũ (**Forward Secrecy**); thành viên vừa rời (`CLIENT_7`) không giải mã được bản tin multicast mới mã hóa bằng `K_0` mới (**Backward Secrecy**).
-- **ABAC Policy Engine**: Kiểm tra thuộc tính động trước khi phát tin: chỉ cho phép khi `Role == "Publisher"` VÀ thời gian nằm trong giờ hành chính `08:00 – 18:00`.
+## 1. Ý tưởng trình bày
+- Key Server giữ cây khóa nhị phân cho 8 thành viên (h = 3). Mỗi client giữ khóa lá, các KEK trên đường đi và khóa gốc `K_0`.
+- **Join: 3 khối** (`h`). Khóa mới của mỗi nút được mã hóa bằng khóa cũ của chính nút đó.
+- **Leave: 5 khối** (tối đa `2h = 6`). Khóa mới được mã hóa bằng khóa các nút con, bỏ lá vừa rời.
+- Nội dung multicast mã hóa AES-256-GCM bằng `K_0`.
+- **ABAC**: cho phép khi `Role == Publisher`, `Action == MULTICAST` và giờ trong khoảng 08:00 đến 18:00.
 
 ## 2. Cách chạy
 ```powershell
@@ -17,3 +16,13 @@ Chạy kiểm thử:
 ```powershell
 go test -v ./...
 ```
+
+## 3. Đối chiếu rubric
+| Tiêu chí | Nằm ở đâu |
+| :--- | :--- |
+| LKH Binary Tree & Rekeying (35%) | `KeyServer.join()`, `leave()`, `Client.receive()` |
+| AES Multicast Encryption (30%) | `seal()`, `open()`; trace `[VERIFY]` |
+| ABAC Policy Engine (25%) | `Evaluate()`; trace phần 3 |
+| Code Structure & Design Report (10%) | REPORT.md |
+
+Báo cáo thiết kế: [REPORT.md](./REPORT.md) · Trace mẫu: [output/trace.txt](./output/trace.txt)

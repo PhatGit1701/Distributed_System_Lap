@@ -8,11 +8,11 @@ import (
 )
 
 var allLabs = []string{
-	"Lab_01", "Lab_02", "Lab_03", "Lab_04", "Lab_05",
+	"Lab_01", "Lab_02", "Lab_03", "Lab_04", "Lab_05", "Lab_06",
 	"Lab_07", "Lab_08", "Lab_09", "Lab_10", "Lab_11", "Lab_12",
 }
 
-// main tổng hợp toàn bộ 11 thư mục Lab_01..Lab_12:
+// main tổng hợp toàn bộ 12 thư mục Lab_01..Lab_12:
 // - Không truyền tham số (`go run .`): chạy kiểm thử/mô phỏng lần lượt tất cả các Lab.
 // - Truyền tên thư mục (`go run . Lab_04` hoặc `go run . Lab_01`): chạy trực tiếp bài Lab đó.
 func main() {
@@ -23,7 +23,7 @@ func main() {
 	}
 
 	fmt.Println("================================================================")
-	fmt.Println("  TỔNG HỢP 11 BÀI LAB HỆ THỐNG PHÂN TÁN (Lab_01 -> Lab_12)")
+	fmt.Println("  TỔNG HỢP 12 BÀI LAB HỆ THỐNG PHÂN TÁN (Lab_01 -> Lab_12)")
 	fmt.Println("================================================================")
 
 	for _, lab := range allLabs {

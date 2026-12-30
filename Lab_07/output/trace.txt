@@ -1,0 +1,35 @@
+=== LAB 07: CLIENT-CENTRIC CONSISTENCY SESSION PROXY ===
+
+--- 1. READ-YOUR-WRITES ---
+[CLIENT_A] Write (Profile Name = 'Alice') -> Sent to Server S1
+[S1] Write ACK | CLIENT_A V_write updated to (1, 0, 0)
+[NO PROXY] Đọc thẳng S2 lúc này -> '' (mất thao tác ghi của chính mình)
+[SYSTEM] Routing CLIENT_A Read(Profile Name) to Server S2... S2 Clock = (0, 0, 0)
+[PROXY] Read-Your-Writes Validation Failed! S2 Clock (0, 0, 0) < V_write (1, 0, 0)
+[PROXY] Fetching missing Write Set from S1 -> Applying to S2: W1@S1(Profile Name='Alice')
+[S2] State Updated to (1, 0, 0)
+[S2] Clock = (1, 0, 0) | Read(Profile Name) Executed -> Returns 'Alice' | V_read = (1, 0, 0)
+[CLIENT_A] Read-Your-Writes Guarantee Preserved!
+
+--- 2. MONOTONIC READS ---
+[CLIENT_B] Write (Profile Name = 'Alice Nguyen') -> Sent to Server S2
+[S2] Write ACK | CLIENT_B V_write updated to (0, 1, 0)
+[SYSTEM] Routing CLIENT_A Read(Profile Name) to Server S2... S2 Clock = (1, 1, 0)
+[S2] Clock = (1, 1, 0) | Read(Profile Name) Executed -> Returns 'Alice Nguyen' | V_read = (1, 1, 0)
+[NO PROXY] Đọc thẳng S3 lúc này -> '' (lùi về quá khứ)
+[SYSTEM] Routing CLIENT_A Read(Profile Name) to Server S3... S3 Clock = (0, 0, 0)
+[PROXY] Read-Your-Writes Validation Failed! S3 Clock (0, 0, 0) < V_write (1, 0, 0)
+[PROXY] Monotonic Reads Validation Failed! S3 Clock (0, 0, 0) < V_read (1, 1, 0)
+[PROXY] Fetching missing Write Set from S1 -> Applying to S3: W1@S1(Profile Name='Alice')
+[PROXY] Fetching missing Write Set from S2 -> Applying to S3: W1@S2(Profile Name='Alice Nguyen')
+[S3] State Updated to (1, 1, 0)
+[S3] Clock = (1, 1, 0) | Read(Profile Name) Executed -> Returns 'Alice Nguyen' | V_read = (1, 1, 0)
+[CLIENT_A] Monotonic Reads Guarantee Preserved!
+
+--- 3. STALL: replica nguồn S1 sập đúng lúc chỉ mình nó có dữ liệu mới ---
+[CLIENT_A] Write (Profile Name = 'Alice v3') -> Sent to Server S1
+[S1] Write ACK | CLIENT_A V_write updated to (2, 0, 0)
+[SYSTEM] Routing CLIENT_A Read(Profile Name) to Server S2... S2 Clock = (1, 1, 0)
+[PROXY] Read-Your-Writes Validation Failed! S2 Clock (1, 1, 0) < V_write (2, 0, 0)
+[PROXY] Stalling read: no replica can bring S2 up to (2, 1, 0) yet, retrying every 50ms...
+[PROXY] Read rejected after 2s: replica is stale and the missing write set is unavailable

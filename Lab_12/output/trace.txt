@@ -1,0 +1,56 @@
+=== LAB 12: DISTRIBUTED FILE SYSTEM (NFS + HDFS 2X REPLICATION) ===
+
+--- 1. FILE HANDLE + VFS LOOKUP ---
+    [SERVER] RPC CREATE(/docs/file.txt) from CLIENT_1 -> OK mtime=1798623861364
+    [SERVER] RPC GETATTR(0x825F04AB071B7848) from CLIENT_1 -> OK mtime=1798623861364
+[CLIENT_1] WRITE FileHandle 0x825F04AB071B7848 -> buffered locally
+    [SERVER] RPC WRITE(0x825F04AB071B7848) from CLIENT_1 -> OK mtime=1798623861365
+[CLIENT_1] CLOSE -> Flushed, server file modified (mtime=1798623861365)
+[HDFS_MASTER] Placement: chunk_101=[DataNode_3 DataNode_1] chunk_102=[DataNode_1 DataNode_2] chunk_103=[DataNode_2 DataNode_3]
+    [SERVER] RPC LOOKUP(/docs/file.txt) from CLIENT_3 -> OK mtime=1798623861365
+[CLIENT_3] LOOKUP path='/docs/file.txt' -> Obtained FileHandle 0x825F04AB071B7848
+    [SERVER] RPC GETATTR(0x825F04AB071B7848) from CLIENT_3 -> OK mtime=1798623861365
+[CLIENT_3] OPEN -> Fetched Attributes (mtime=1798623861365). Cached locally.
+    [SERVER] RPC READ(0x825F04AB071B7848) from CLIENT_3 -> OK mtime=1798623861365
+[CLIENT_3] READ -> fetched from server (mtime=1798623861365): "Version-1: Distributed File System Lab"
+
+--- 2. TTL: CLIENT_1 vẫn thấy bản cũ cho tới khi TTL hết hạn ---
+    [SERVER] RPC LOOKUP(/docs/file.txt) from CLIENT_1 -> OK mtime=1798623861365
+[CLIENT_1] LOOKUP path='/docs/file.txt' -> Obtained FileHandle 0x825F04AB071B7848
+    [SERVER] RPC GETATTR(0x825F04AB071B7848) from CLIENT_1 -> OK mtime=1798623861365
+[CLIENT_1] OPEN. Re-validated mtime (1798623861365 unchanged). Local cache still valid.
+[CLIENT_1] OPEN -> Fetched Attributes (mtime=1798623861365). Cached locally.
+    [SERVER] RPC LOOKUP(/docs/file.txt) from CLIENT_2 -> OK mtime=1798623861365
+[CLIENT_2] LOOKUP path='/docs/file.txt' -> Obtained FileHandle 0x825F04AB071B7848
+    [SERVER] RPC GETATTR(0x825F04AB071B7848) from CLIENT_2 -> OK mtime=1798623861365
+[CLIENT_2] OPEN -> Fetched Attributes (mtime=1798623861365). Cached locally.
+[CLIENT_2] WRITE FileHandle 0x825F04AB071B7848 -> buffered locally
+    [SERVER] RPC WRITE(0x825F04AB071B7848) from CLIENT_2 -> OK mtime=1798623861368
+[CLIENT_2] CLOSE -> Flushed, server file modified (mtime=1798623861368)
+[CLIENT_1] READ -> served from local cache: "Version-1: Distributed File System Lab"
+    [SERVER] RPC GETATTR(0x825F04AB071B7848) from CLIENT_1 -> OK mtime=1798623861368
+[CLIENT_1] READ -> TTL expired. Re-validated mtime (1798623861368 != 1798623861365). Local cache invalidated!
+    [SERVER] RPC READ(0x825F04AB071B7848) from CLIENT_1 -> OK mtime=1798623861368
+[CLIENT_1] READ -> fetched from server (mtime=1798623861368): "Version-2: Updated by CLIENT_2 via NFS"
+
+--- 3. CLOSE-TO-OPEN: CLIENT_3 mở lại file thì thấy ngay bản mới ---
+    [SERVER] RPC LOOKUP(/docs/file.txt) from CLIENT_3 -> OK mtime=1798623861368
+[CLIENT_3] LOOKUP path='/docs/file.txt' -> Obtained FileHandle 0x825F04AB071B7848
+    [SERVER] RPC GETATTR(0x825F04AB071B7848) from CLIENT_3 -> OK mtime=1798623861368
+[CLIENT_3] OPEN. Re-validated mtime (1798623861368 != 1798623861365). Local cache invalidated!
+[CLIENT_3] OPEN -> Fetched Attributes (mtime=1798623861368). Cached locally.
+    [SERVER] RPC READ(0x825F04AB071B7848) from CLIENT_3 -> OK mtime=1798623861368
+[CLIENT_3] READ -> fetched from server (mtime=1798623861368): "Version-2: Updated by CLIENT_2 via NFS"
+
+--- 4. HDFS: DataNode_2 hỏng ---
+[HDFS_MASTER] Placement: chunk_104=[DataNode_3 DataNode_1] chunk_105=[DataNode_1 DataNode_2] chunk_106=[DataNode_2 DataNode_3]
+[HDFS_MASTER] DataNode_2 failed!
+[HDFS_MASTER] Re-replicating Chunk 105 from DataNode_1 to DataNode_3 (2x restored).
+[HDFS_MASTER] Re-replicating Chunk 106 from DataNode_3 to DataNode_1 (2x restored).
+[HDFS_MASTER] Placement: chunk_104=[DataNode_3 DataNode_1] chunk_105=[DataNode_1 DataNode_3] chunk_106=[DataNode_3 DataNode_1]
+    [SERVER] RPC LOOKUP(/docs/file.txt) from CLIENT_3 -> OK mtime=1798623861368
+[CLIENT_3] LOOKUP path='/docs/file.txt' -> Obtained FileHandle 0x825F04AB071B7848
+    [SERVER] RPC GETATTR(0x825F04AB071B7848) from CLIENT_3 -> OK mtime=1798623861368
+[CLIENT_3] OPEN -> Fetched Attributes (mtime=1798623861368). Cached locally.
+    [SERVER] RPC READ(0x825F04AB071B7848) from CLIENT_3 -> OK mtime=1798623861368
+[CLIENT_3] READ -> fetched from server (mtime=1798623861368): "Version-2: Updated by CLIENT_2 via NFS"

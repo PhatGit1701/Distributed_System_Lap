@@ -39,3 +39,35 @@ func TestLatencyAndValidation(t *testing.T) {
 		t.Fatalf("expected 200, got %d", resp2.StatusCode)
 	}
 }
+
+// Server là chốt kiểm tra cuối cùng: request giả mạo (bỏ qua JavaScript ở Client) vẫn phải bị từ chối.
+func TestServerIsAuthoritative(t *testing.T) {
+	simulatedLatencyMs.Store(0)
+	srv := httptest.NewServer(newMux())
+	defer srv.Close()
+
+	for name, body := range map[string]string{
+		"username ngắn": `{"username":"al","email":"alice@example.com","password":"123456"}`,
+		"email sai":     `{"username":"alice","email":"alice","password":"123456"}`,
+		"password ngắn": `{"username":"alice","email":"alice@example.com","password":"123"}`,
+		"JSON hỏng":     `{{{`,
+	} {
+		resp, err := http.Post(srv.URL+"/api/register", "application/json", bytes.NewBufferString(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusBadRequest {
+			t.Errorf("%s: expected 400, got %d", name, resp.StatusCode)
+		}
+	}
+
+	resp, err := http.Get(srv.URL + "/api/register")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusMethodNotAllowed {
+		t.Errorf("GET /api/register: expected 405, got %d", resp.StatusCode)
+	}
+}

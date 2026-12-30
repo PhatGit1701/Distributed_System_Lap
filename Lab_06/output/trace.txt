@@ -1,0 +1,41 @@
+=== LAB 06: QUORUM-BASED KEY-VALUE STORE (GIFFORD'S VOTING RULES) ===
+
+--- A. KIỂM TRA BẤT ĐẲNG THỨC GIFFORD ---
+Read-Heavy  (ROWA)      N=5 NR=1 NW=5 | NR+NW=6 > 5? true  | 2*NW=10 > 5? true  | VALID
+Read-Leaning            N=5 NR=2 NW=4 | NR+NW=6 > 5? true  | 2*NW=8 > 5? true  | VALID
+Balanced / Write-Heavy  N=5 NR=3 NW=3 | NR+NW=6 > 5? true  | 2*NW=6 > 5? true  | VALID
+INVALID (slide 38)      N=5 NR=2 NW=2 | NR+NW=4 > 5? false | 2*NW=4 > 5? false | REJECTED: fails Rule 1: NR + NW <= N -> read quorum may miss the latest write & fails Rule 2: NW <= N/2 -> two writes may succeed on disjoint quorums
+INVALID Write-One       N=5 NR=5 NW=1 | NR+NW=6 > 5? true  | 2*NW=2 > 5? false | REJECTED: fails Rule 2: NW <= N/2 -> two writes may succeed on disjoint quorums
+INVALID Even split      N=4 NR=3 NW=2 | NR+NW=5 > 4? true  | 2*NW=4 > 4? false | REJECTED: fails Rule 2: NW <= N/2 -> two writes may succeed on disjoint quorums
+
+--- B. READ-HEAVY vs WRITE-HEAVY (10000 thao tác, quorum chọn ngẫu nhiên) ---
+Cấu hình                | 90% đọc: replica/op, đọc cũ      | 90% ghi: replica/op, đọc cũ     
+NR=1 NW=5               | 1.41, stale=0                    | 4.62, stale=0                   
+NR=2 NW=4               | 2.20, stale=0                    | 3.81, stale=0                   
+NR=3 NW=3               | 3.00, stale=0                    | 3.00, stale=0                   
+NR=2 NW=2               | 2.00, stale=3351                 | 2.00, stale=343                 
+
+--- C. VÌ SAO CẦN GIAO NHAU: NR=3 NW=3 so với NR=2 NW=2 ---
+[WRITE] key=user1 val='Alice' quorum={S1,S2,S3} -> COMMITTED v1
+[READ ] key=user1 quorum=[S3:v1 S4:v0 S5:v0] -> returns 'Alice' (v1)
+[SYSTEM] Bypass validator: NR=2 NW=2
+[WRITE] key=user1 val='Alice' quorum={S1,S2} -> COMMITTED v1
+[READ ] key=user1 quorum=[S4:v0 S5:v0] -> returns '' (v0)
+[WRITE] key=user1 val='Bob' quorum={S3,S4} -> COMMITTED v1
+[SYSTEM] Stale read + two different values both at v1 (split-brain).
+
+--- D. CHỊU LỖI: đọc được khi sập <= N-NR node, ghi được khi sập <= N-NW node ---
+NR=1 NW=5 | sập 0: R=ok W=ok | sập 1: R=ok W=-- | sập 2: R=ok W=-- | sập 3: R=ok W=-- | sập 4: R=ok W=-- | sập 5: R=-- W=-- | 
+NR=2 NW=4 | sập 0: R=ok W=ok | sập 1: R=ok W=ok | sập 2: R=ok W=-- | sập 3: R=ok W=-- | sập 4: R=-- W=-- | sập 5: R=-- W=-- | 
+NR=3 NW=3 | sập 0: R=ok W=ok | sập 1: R=ok W=ok | sập 2: R=ok W=ok | sập 3: R=-- W=-- | sập 4: R=-- W=-- | sập 5: R=-- W=-- | 
+
+Trace NR=3 NW=3:
+[WRITE] key=cart val='1 item' quorum={S1,S2,S3} -> COMMITTED v1
+[SYSTEM] Replicas [1 2] up=false
+[READ ] key=cart quorum=[S3:v1 S5:v0 S4:v0] -> returns '1 item' (v1)
+[WRITE] key=cart val='2 items' quorum={S4,S5,S3} -> COMMITTED v2
+[SYSTEM] Replicas [3] up=false
+[WRITE] key=cart val='3 items' -> REJECTED (not enough live replicas for quorum: need 3, got 2)
+[READ ] key=cart -> REJECTED (not enough live replicas for quorum: need 3, got 2)
+[SYSTEM] Replicas [1 2 3] up=true
+[READ ] key=cart quorum=[S1:v1 S2:v1 S3:v2] -> returns '2 items' (v2)

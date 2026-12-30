@@ -1,12 +1,10 @@
-# Lab 04 — Distributed Leader Election (Thuật Toán Bully)
+# Lab 04 — Distributed Leader Election (Bully)
 
-## 1. Ý tưởng trình bày (3 bước cốt lõi)
-- **Kiến trúc**: 5 tiến trình `P1..P5` mở TCP socket riêng trên `127.0.0.1`, độ ưu tiên theo ID (`P1 < P2 < P3 < P4 < P5`). Ban đầu `P5` là Leader.
-- **Phát hiện lỗi (Heartbeat Timeout)**: Khi `P5` bị dừng (`Crash()`), `P2` gửi `PING` sang `P5` bị lỗi kết nối/timeout nên phát động bầu cử.
-- **Luồng Bully**:
-  1. `P2` gửi `ELECTION` tới các node có ID lớn hơn (`P3, P4, P5`).
-  2. `P3` và `P4` trả lời `OK` (chặn `P2`) rồi tự phát động `ELECTION` lên trên.
-  3. `P4` gửi `ELECTION` cho `P5` nhưng timeout -> `P4` biết mình là ID cao nhất còn sống -> thắng cử và broadcast `COORDINATOR` cho toàn mạng.
+## 1. Ý tưởng trình bày
+- 5 tiến trình `P1..P5` giao tiếp qua TCP socket, ID lớn nhất còn sống làm leader. Ban đầu là `P5`.
+- **Phát hiện lỗi tự động**: mỗi node chạy vòng heartbeat `PING` leader, quá 150 ms không trả lời thì phát động bầu cử.
+- **Bully**: gửi `ELECTION` lên các ID lớn hơn. Có ai trả `OK` thì nhường, không ai trả lời thì tự thắng và gửi `COORDINATOR`.
+- Đã nhận `OK` mà chờ 1,5 giây không thấy `COORDINATOR` thì bầu lại, phòng khi node lớn hơn cũng sập giữa chừng.
 
 ## 2. Cách chạy
 ```powershell
@@ -17,3 +15,13 @@ Chạy kiểm thử:
 ```powershell
 go test -v ./...
 ```
+
+## 3. Đối chiếu rubric
+| Tiêu chí | Nằm ở đâu |
+| :--- | :--- |
+| Election Protocol Logic (40%) | `StartElection()`, `challenge()`, `serve()` |
+| Automated Failure Detection (30%) | `heartbeatLoop()`; không có lệnh nào gọi bầu cử bằng tay |
+| Execution Trace Output (20%) | output/trace.txt |
+| Design Report (10%) | REPORT.md và bản Word 2 trang `REPORT.docx` |
+
+Báo cáo thiết kế: [REPORT.md](./REPORT.md) · Trace mẫu: [output/trace.txt](./output/trace.txt)

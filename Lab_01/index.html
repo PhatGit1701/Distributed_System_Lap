@@ -58,6 +58,18 @@
     </table>
   </div>
 
+  <div class="card">
+    <strong>4. Performance delta khi nhập sai (Task 3)</strong>
+    <table>
+      <thead><tr><th>Chế độ</th><th>Số lần nhập sai</th><th>HTTP request</th><th>Phản hồi trung bình</th></tr></thead>
+      <tbody>
+        <tr><td>Traditional</td><td id="n_traditional">0</td><td id="http_traditional">0</td><td id="avg_traditional">-</td></tr>
+        <tr><td>Latency Hiding</td><td id="n_hiding">0</td><td id="http_hiding">0</td><td id="avg_hiding">-</td></tr>
+      </tbody>
+    </table>
+    <p>Tiết kiệm được: <b id="delta">-</b> (cần thử cả 2 chế độ)</p>
+  </div>
+
   <script>
     let mode = 'traditional', totalHttp = 0, runIdx = 0;
 
@@ -92,8 +104,31 @@
       box.className = 'status ' + (ok ? 'ok' : 'err');
       box.textContent = `[${elapsedMs.toFixed(1)} ms] ${msg}`;
       const tr = document.createElement('tr');
-      tr.innerHTML = `<td>${runIdx}</td><td>${mode}</td><td>${httpSent ? 'YES (1 RTT)' : 'NO (0 RTT)'}</td><td><b>${elapsedMs.toFixed(1)} ms</b></td><td>${msg}</td>`;
+      // Dùng textContent (không dùng innerHTML) vì msg có thể chứa dữ liệu người dùng nhập -> tránh XSS
+      for (const text of [runIdx, mode, httpSent ? 'YES (1 RTT)' : 'NO (0 RTT)', elapsedMs.toFixed(1) + ' ms', msg]) {
+        const td = document.createElement('td');
+        td.textContent = text;
+        tr.appendChild(td);
+      }
       document.getElementById('logBody').prepend(tr);
+      if (!ok) updateDelta(httpSent, elapsedMs);
+    }
+
+    // Task 3: so sánh thời gian phản hồi trung bình khi nhập SAI giữa 2 chế độ
+    const stat = { traditional: { n: 0, sum: 0, http: 0 }, hiding: { n: 0, sum: 0, http: 0 } };
+    function updateDelta(httpSent, elapsedMs) {
+      const s = stat[mode];
+      s.n++; s.sum += elapsedMs; if (httpSent) s.http++;
+      for (const m of ['traditional', 'hiding']) {
+        const x = stat[m];
+        document.getElementById('n_' + m).textContent = x.n;
+        document.getElementById('http_' + m).textContent = x.http;
+        document.getElementById('avg_' + m).textContent = x.n ? (x.sum / x.n).toFixed(1) + ' ms' : '-';
+      }
+      if (stat.traditional.n && stat.hiding.n) {
+        const d = stat.traditional.sum / stat.traditional.n - stat.hiding.sum / stat.hiding.n;
+        document.getElementById('delta').textContent = d.toFixed(1) + ' ms / lần nhập sai';
+      }
     }
 
     async function submitForm() {
