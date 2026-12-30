@@ -1,0 +1,38 @@
+=== LAB 10: SECURE GROUP MULTICAST (LKH) & ABAC POLICY SIMULATOR ===
+[KEY_SERVER] LKH Binary Tree Initialized (N=8 Members, Height h=3). Online: 0 1 2 4 5 6 7
+
+--- 1. JOIN: thành viên mới không đọc được tin cũ ---
+[ABAC_ENGINE] Policy Evaluation PASSED for CLIENT_1 (Role=Publisher, Action=MULTICAST, Time=10:00)
+[KEY_SERVER] Multicast Dispatch: AES-256-GCM Payload Encrypted under Root Key K_0.
+[CLIENT_3] Joining Group... LKH Rekey Sent: 3 Encrypted Blocks (h = 3).
+  [CLIENT_0] Received Rekey Msg (JOIN) -> Updated Path Keys [2 1] up to Root Key K_0_New.
+  [CLIENT_1] Received Rekey Msg (JOIN) -> Updated Path Keys [2 1] up to Root Key K_0_New.
+  [CLIENT_2] Received Rekey Msg (JOIN) -> Updated Path Keys [5 2 1] up to Root Key K_0_New.
+  [CLIENT_4] Received Rekey Msg (JOIN) -> Updated Path Keys [1] up to Root Key K_0_New.
+  [CLIENT_5] Received Rekey Msg (JOIN) -> Updated Path Keys [1] up to Root Key K_0_New.
+  [CLIENT_6] Received Rekey Msg (JOIN) -> Updated Path Keys [1] up to Root Key K_0_New.
+  [CLIENT_7] Received Rekey Msg (JOIN) -> Updated Path Keys [1] up to Root Key K_0_New.
+[VERIFY] CLIENT_3 decrypts 0 of the past recorded messages
+[ABAC_ENGINE] Policy Evaluation PASSED for CLIENT_1 (Role=Publisher, Action=MULTICAST, Time=10:00)
+[KEY_SERVER] Multicast Dispatch: AES-256-GCM Payload Encrypted under Root Key K_0.
+[VERIFY] CLIENT_3 inbox = ["Welcome CLIENT_3"]
+
+--- 2. LEAVE: thành viên đã rời không đọc được tin mới ---
+[CLIENT_7] Leaving Group... Executing Backward Secrecy Rekey.
+[KEY_SERVER] Generated 5 Rekey Blocks (<= d*h = 2*3; the departed leaf gets none). Revoked CLIENT_7.
+  [CLIENT_0] Received Rekey Msg (LEAVE) -> Updated Path Keys [1] up to Root Key K_0_New.
+  [CLIENT_1] Received Rekey Msg (LEAVE) -> Updated Path Keys [1] up to Root Key K_0_New.
+  [CLIENT_2] Received Rekey Msg (LEAVE) -> Updated Path Keys [1] up to Root Key K_0_New.
+  [CLIENT_3] Received Rekey Msg (LEAVE) -> Updated Path Keys [1] up to Root Key K_0_New.
+  [CLIENT_4] Received Rekey Msg (LEAVE) -> Updated Path Keys [3 1] up to Root Key K_0_New.
+  [CLIENT_5] Received Rekey Msg (LEAVE) -> Updated Path Keys [3 1] up to Root Key K_0_New.
+  [CLIENT_6] Received Rekey Msg (LEAVE) -> Updated Path Keys [7 3 1] up to Root Key K_0_New.
+[ABAC_ENGINE] Policy Evaluation PASSED for CLIENT_1 (Role=Publisher, Action=MULTICAST, Time=10:00)
+[KEY_SERVER] Multicast Dispatch: AES-256-GCM Payload Encrypted under Root Key K_0.
+[VERIFY] CLIENT_7 eavesdrops the rekey + multicast packets -> decrypts 0 messages
+[VERIFY] CLIENT_0 last message = "Top-Secret Group Alert #1"
+
+--- 3. ABAC: Subject, Action, Time ---
+[ABAC_ENGINE] Policy Evaluation DENIED for CLIENT_2 (Role=Subscriber, Action=MULTICAST, Time=10:00): Subject.Role is not Publisher
+[ABAC_ENGINE] Policy Evaluation DENIED for CLIENT_1 (Role=Publisher, Action=DELETE_GROUP, Time=10:00): Action is not permitted
+[ABAC_ENGINE] Policy Evaluation DENIED for CLIENT_1 (Role=Publisher, Action=MULTICAST, Time=18:01): Time is outside 08:00-18:00
